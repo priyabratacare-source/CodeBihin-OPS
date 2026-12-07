@@ -6,6 +6,7 @@ const helmet = require("helmet");
 const multer = require("multer");
 const { google } = require("googleapis");
 const { Readable } = require("stream");
+const crypto = require("crypto");
 const admin = require("firebase-admin");
 
 const app = express();
@@ -28,12 +29,25 @@ try {
 
 const db = admin.firestore();
 const driveRootId = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID || "";
-const driveAuth = new google.auth.JWT({
-  email: serviceAccount.client_email,
-  key: serviceAccount.private_key,
-  scopes: ["https://www.googleapis.com/auth/drive"]
+const oauthClientId = process.env.GOOGLE_OAUTH_CLIENT_ID || "";
+const oauthClientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET || "";
+const oauthRedirectUri = process.env.GOOGLE_OAUTH_REDIRECT_URI || "";
+const oauthConfigured = Boolean(oauthClientId && oauthClientSecret && oauthRedirectUri);
+const oauth2Client = new google.auth.OAuth2(oauthClientId, oauthClientSecret, oauthRedirectUri);
+const drive = google.drive({ version: "v3", auth: oauth2Client });
+const driveTokenRef = db.collection("system").doc("googleDriveOAuth");
+async function loadDriveCredentials() {
+  const snap = await driveTokenRef.get();
+  if (!snap.exists || !snap.data().refresh_token) {
+    const error = new Error("Connect the central CodeBihin Google account first.");
+    error.code = "DRIVE_NOT_CONNECTED";
+    throw error;
+  }
+  oauth2Client.setCredentials(snap.data());
+}
+oauth2Client.on("tokens", tokens => {
+  driveTokenRef.set(tokens, { merge: true }).catch(error => console.error("OAuth token refresh save failed:", error.message));
 });
-const drive = google.drive({ version: "v3", auth: driveAuth });
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024, files: 1 }
@@ -51,7 +65,7 @@ app.use(express.json({ limit: "1mb" }));
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true, service: "CodeBihin OPS API", status: "online",
-    firebase: firebaseReady, driveConfigured: Boolean(driveRootId),
+    firebase: firebaseReady, driveConfigured: Boolean(driveRootId && oauthConfigured), oauthConfigured,
     timestamp: new Date().toISOString()
   });
 });
@@ -77,9 +91,14 @@ async function requireAdmin(req, res, next) {
   }
 }
 
-function requireDrive(req, res, next) {
-  if (!driveRootId) return res.status(503).json({ ok: false, error: "Google Drive workspace is not configured yet" });
-  next();
+async function requireDrive(req, res, next) {
+  if (!driveRootId) return res.status(503).json({ ok: false, error: "Google Drive workspace folder is not configured in Render." });
+  if (!oauthConfigured) return res.status(503).json({ ok: false, error: "Google OAuth credentials are missing in Render." });
+  try { await loadDriveCredentials(); next(); }
+  catch (error) {
+    if (error.code === "DRIVE_NOT_CONNECTED") return res.status(503).json({ ok: false, error: error.message, connectRequired: true });
+    next(error);
+  }
 }
 
 async function assertInWorkspace(fileId) {
@@ -96,6 +115,57 @@ async function assertInWorkspace(fileId) {
   }
   throw new Error("Requested item is outside the CodeBihin Drive workspace");
 }
+
+app.get("/api/google/oauth/status", requireAdmin, async (_req, res) => {
+  const snap = await driveTokenRef.get();
+  const data = snap.exists ? snap.data() : {};
+  res.json({ ok: true, configured: oauthConfigured, connected: Boolean(data.refresh_token), account: data.account_email || null });
+});
+app.get("/api/google/oauth/start", requireAdmin, async (req, res) => {
+  if (!oauthConfigured) return res.status(503).json({ ok: false, error: "OAuth Client ID, Secret or Redirect URI is missing in Render." });
+  try {
+    const state = crypto.randomBytes(32).toString("hex");
+    await db.collection("googleOAuthStates").doc(state).set({
+      uid: req.user.uid, expiresAt: Date.now() + 10 * 60 * 1000,
+      createdAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+    const url = oauth2Client.generateAuthUrl({
+      access_type: "offline", prompt: "consent",
+      scope: ["https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/userinfo.email"],
+      state
+    });
+    res.json({ ok: true, url });
+  } catch (error) {
+    console.error("OAuth start error:", error.response?.data || error.message);
+    res.status(500).json({ ok: false, error: "Could not start Google authorisation. Check Render logs." });
+  }
+});
+app.get("/api/google/oauth/callback", async (req, res) => {
+  const frontend = (allowedOrigins.find(origin => origin.includes("ops.codebihin.in")) || "https://ops.codebihin.in").replace(/\/$/, "");
+  const state = String(req.query.state || "");
+  const code = String(req.query.code || "");
+  if (req.query.error) return res.redirect(frontend + "/?drive=cancelled");
+  if (!state || !code) return res.status(400).send("Missing Google OAuth response parameters.");
+  try {
+    const stateRef = db.collection("googleOAuthStates").doc(state);
+    const stateSnap = await stateRef.get();
+    if (!stateSnap.exists || stateSnap.data().expiresAt < Date.now()) return res.status(400).send("OAuth session expired. Return to OPS and connect again.");
+    await stateRef.delete();
+    const { tokens } = await oauth2Client.getToken(code);
+    oauth2Client.setCredentials(tokens);
+    const profile = await google.oauth2({ version: "v2", auth: oauth2Client }).userinfo.get();
+    if (!tokens.refresh_token) return res.status(400).send("Google did not return a refresh token. Remove the previous CodeBihin OPS permission from your Google Account and retry.");
+    await driveTokenRef.set({
+      ...tokens, account_email: profile.data.email || null,
+      connected_by_uid: stateSnap.data().uid,
+      connected_at: admin.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+    res.redirect(frontend + "/?drive=connected");
+  } catch (error) {
+    console.error("OAuth callback error:", error.response?.data || error.message);
+    res.status(500).send("Google Drive connection failed. Check Render logs.");
+  }
+});
 
 app.get("/api/auth/me", requireAdmin, (req, res) => {
   res.json({ ok: true, admin: req.user });
@@ -214,5 +284,6 @@ app.use((err, _req, res, _next) => {
 app.listen(PORT, () => {
   console.log(`CodeBihin OPS API listening on port ${PORT}`);
   console.log("Firebase Admin SDK connected");
-  console.log(driveRootId ? "Google Drive workspace configured" : "Google Drive root folder ID is not configured");
+  console.log(driveRootId ? "Google Drive workspace folder configured" : "Google Drive root folder ID is not configured");
+  console.log(oauthConfigured ? "Google OAuth client configured" : "Google OAuth client missing");
 });
