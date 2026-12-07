@@ -69,7 +69,7 @@ function renderBreadcrumbs(){
   });
 }
 function renderItems(){
-  const term=$("drive-search").value.trim().toLowerCase();
+  const term=searchMode?"":$("drive-search").value.trim().toLowerCase();
   const items=allItems.filter(item=>item.name.toLowerCase().includes(term));
   const folders=items.filter(item=>item.mimeType==="application/vnd.google-apps.folder");
   const files=items.filter(item=>item.mimeType!=="application/vnd.google-apps.folder");
@@ -78,16 +78,21 @@ function renderItems(){
   [...folders,...files].forEach(item=>{
     const folder=item.mimeType==="application/vnd.google-apps.folder";
     const row=document.createElement("div");row.className="file-row";
+    const primary=document.createElement("div");primary.className="file-primary";
     const icon=document.createElement("div");icon.className="file-icon "+(folder?"folder":"file");icon.textContent=folder?"▰":fileGlyph(item.mimeType);
     const name=document.createElement("button");name.className="file-name";name.type="button";name.textContent=item.name;
-    const meta=document.createElement("span");meta.className="file-meta";meta.textContent=folder?"Folder":formatSize(item.size);
+    primary.append(icon,name);
+    const owner=document.createElement("span");owner.className="file-owner";owner.innerHTML='<span class="owner-mark">C</span>CodeBihin';
     const date=document.createElement("span");date.className="file-date";date.textContent=item.modifiedTime?new Date(item.modifiedTime).toLocaleDateString():"—";
+    const meta=document.createElement("span");meta.className="file-meta";meta.textContent=folder?"—":formatSize(item.size);
     const actions=document.createElement("div");actions.className="file-actions";
-    if(!folder){const preview=document.createElement("button");preview.type="button";preview.textContent="Preview";preview.addEventListener("click",()=>previewFile(item));actions.append(preview);
-      const down=document.createElement("button");down.type="button";down.textContent="↓";down.title="Download";down.addEventListener("click",()=>downloadFile(item));actions.append(down);}
+    if(!folder){
+      const preview=document.createElement("button");preview.type="button";preview.textContent="Preview";preview.addEventListener("click",()=>previewFile(item));actions.append(preview);
+      const down=document.createElement("button");down.type="button";down.textContent="↓";down.title="Download";down.addEventListener("click",()=>downloadFile(item));actions.append(down);
+    }
     if(folder)name.addEventListener("click",()=>{folderStack.push({name:item.name,id:item.id});$("drive-search").value="";loadFolder(item.id,item.name);});
     else name.addEventListener("click",()=>previewFile(item));
-    row.append(icon,name,meta,date,actions);list.append(row);
+    row.append(primary,owner,date,meta,actions);list.append(row);
   });
   $("drive-empty").hidden=items.length!==0;
 }
@@ -146,7 +151,7 @@ $("drive-search-form").addEventListener("submit",async event=>{
     if(!allItems.length){$("drive-empty").hidden=false;$("drive-empty").querySelector("strong").textContent="No matching files or folders";$("drive-empty").querySelector("p").textContent="Try another search term.";}
   }catch(error){$("drive-error").hidden=false;$("drive-error").textContent=error.message;$("drive-list").innerHTML="";}
 });
-$("drive-search").addEventListener("input",()=>{if(!$("drive-search").value.trim()){searchMode=false;loadFolder(currentFolderId,$("current-folder-name").textContent);}});
+$("drive-search").addEventListener("input",()=>{if(!$("drive-search").value.trim()&&searchMode){searchMode=false;loadFolder(currentFolderId,"CodeBihin Drive CBD");}});
 async function getFileBlob(item){const response=await api(`/api/drive/files/${encodeURIComponent(item.id)}/preview`);return response.blob();}
 async function previewFile(item){
   try{const blob=await getFileBlob(item);const url=URL.createObjectURL(blob);$("preview-title").textContent=item.name;const body=$("preview-body");body.innerHTML="";
