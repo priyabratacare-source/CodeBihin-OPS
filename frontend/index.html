@@ -1,55 +1,110 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#ffffff"><title>CodeBihin Drive | OPS</title>
-<link rel="stylesheet" href="css/style.css?v=9">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f6fa">
+<meta name="description" content="Official CodeBihin administrator workspace.">
+<title>CodeBihin OPS | Official Administration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="./"><span class="drive-brand-mark">▲</span><span>CodeBihin <b>Drive</b></span></a>
-  <form id="drive-search-form" class="global-search"><span aria-hidden="true">⌕</span><input id="drive-search" type="search" placeholder="Search in CodeBihin Drive" autocomplete="off"><button type="submit" aria-label="Search">⌕</button></form>
-  <div class="topbar-right"><button class="top-icon" type="button" title="Help">?</button><button class="top-icon" type="button" title="Settings">⚙</button><span class="status"><i></i> SECURE</span><button id="drive-connect-button" class="top-logout" type="button">Connect Google Drive</button><button id="logout-button" class="top-logout" type="button">Sign out</button></div>
+  <a class="brand" href="./" aria-label="CodeBihin OPS home">
+    <span class="brand-mark">C</span>
+    <span class="brand-name">CodeBihin <b>OPS</b><small>OFFICIAL ADMINISTRATION</small></span>
+  </a>
+  <form id="drive-search-form" class="global-search" role="search">
+    <span aria-hidden="true">⌕</span>
+    <input id="drive-search" type="search" placeholder="Search files and folders" autocomplete="off" aria-label="Search files and folders">
+    <button type="submit" aria-label="Search">↵</button>
+  </form>
+  <div class="topbar-right">
+    <span class="secure-label"><i></i> SECURE WORKSPACE</span>
+    <button id="drive-connect-button" class="connect-button" type="button">Connect Google Drive</button>
+    <button id="logout-button" class="logout-button" type="button">Sign out</button>
+  </div>
 </header>
+
 <main id="login-view" class="auth-layout">
-  <section class="auth-intro"><div class="eyebrow">CENTRALISED OPERATIONS PLATFORM</div><h1>One workspace.<br><span>Central control.</span></h1><p class="intro">A secure workspace for authorised CodeBihin administrators to manage shared files, folders, access and operational activity.</p><div class="features auth-features"><div><span>01</span><strong>Central Drive</strong><small>Shared file workspace</small></div><div><span>02</span><strong>Admin Access</strong><small>Approved accounts only</small></div><div><span>03</span><strong>Activity Logs</strong><small>Traceable operations</small></div></div></section>
-  <section class="auth-card"><div class="card-kicker">CODEBIHIN OFFICIAL</div><h2>Administrator sign in</h2><p class="card-description">Sign in with your approved CodeBihin account.</p><form id="login-form"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="Enter your email address" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button id="login-button" type="submit">Sign in securely <span>→</span></button></form><p id="auth-message" class="auth-message" role="status" aria-live="polite"></p><p class="security-note">Access is restricted to administrator accounts approved by CodeBihin.</p></section>
+  <section class="auth-intro">
+    <div class="eyebrow"><span></span> CODEBIHIN · INTERNAL SYSTEM</div>
+    <h1>Everything in<br>one <em>secure place.</em></h1>
+    <p class="intro">The official operations workspace for authorised CodeBihin administrators. Manage central files and folders through one protected interface.</p>
+    <div class="trust-line"><span class="trust-icon">✓</span><span>Private administrator access</span><span class="trust-dot">·</span><span>Central Google Drive</span></div>
+    <div class="intro-rule"></div>
+    <div class="intro-caption">CODEBIHIN OFFICIAL ADMINISTRATIVE SYSTEM</div>
+  </section>
+  <section class="auth-card">
+    <div class="card-symbol">C</div>
+    <div class="card-kicker">ADMINISTRATOR ACCESS</div>
+    <h2>Welcome back.</h2>
+    <p class="card-description">Sign in using an authorised CodeBihin administrator account.</p>
+    <form id="login-form">
+      <label for="email">Administrator email</label>
+      <input id="email" type="email" autocomplete="username" placeholder="name@codebihin.in" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+      <button id="login-button" type="submit">Continue securely <span>→</span></button>
+    </form>
+    <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+    <div class="card-foot"><span class="lock-icon">▣</span> Access is monitored and restricted to approved administrators.</div>
+  </section>
 </main>
+
 <main id="drive-view" class="drive-shell" hidden>
   <aside class="drive-sidebar">
-    <button id="new-button" class="new-button" type="button"><span>＋</span> New</button>
-    <nav class="side-nav">
-      <button class="side-link" type="button"><span>⌂</span> Home</button>
-      <button class="side-link" type="button"><span>▣</span> Projects</button>
-      <button id="sidebar-my-drive" class="side-link active" type="button"><span>▣</span> My Drive</button>
-      <button class="side-link" type="button"><span>▱</span> Computers</button>
-      <button class="side-link" type="button"><span>♧</span> Shared with me</button>
-      <button class="side-link" type="button"><span>◷</span> Recent</button>
-      <button class="side-link" type="button"><span>☆</span> Starred</button>
-      <button class="side-link" type="button"><span>⊘</span> Spam</button>
-      <button class="side-link" type="button"><span>▤</span> Bin</button>
-      <button class="side-link" type="button"><span>☁</span> Storage</button>
-    </nav>
-    <div class="storage-meter"><div><span></span></div><p>CodeBihin Drive storage</p><small>Central workspace</small></div>
-    <div class="sidebar-user"><span class="user-avatar">CB</span><div><strong id="drive-user-email">Administrator</strong><small id="drive-user-role">Administrator</small></div></div>
+    <div class="workspace-label">WORKSPACE</div>
+    <button id="sidebar-my-drive" class="side-link active" type="button"><span>▤</span> Central Drive</button>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-note"><span class="sidebar-note-icon">⌁</span><div><strong>Official storage</strong><small>CodeBihin central workspace</small></div></div>
+    <div class="sidebar-user">
+      <span class="user-avatar">CB</span>
+      <div class="user-meta"><strong id="drive-user-email">Administrator</strong><small id="drive-user-role">Authorised administrator</small></div>
+    </div>
   </aside>
+
   <section class="drive-main">
-    <div class="drive-heading"><div class="breadcrumbs" id="breadcrumbs" aria-label="Folder path"><button type="button">My Drive</button><span>›</span><strong id="current-folder-name">CodeBihin Drive CBD</strong></div><button class="share-info" type="button" title="Workspace information">ⓘ</button></div>
-    <div class="filter-row"><button class="gemini-pill" type="button">✦ &nbsp; CodeBihin Assistant</button><button class="filter-chip" type="button">Type⌄</button><button class="filter-chip" type="button">People⌄</button><button class="filter-chip" type="button">Modified⌄</button><button class="filter-chip" type="button">Source⌄</button><div class="view-toggle"><button class="selected" type="button" title="List view">☷</button><button type="button" title="Grid view">▦</button></div></div>
-    <div class="list-toolbar"><strong>Name <span class="sort-arrow">↓</span></strong><strong>Owner</strong><strong>Date modified</strong><strong>File size</strong><button id="refresh-button" type="button">☷ &nbsp; Sort</button></div>
-    <div class="drive-content">
-      <div id="drop-zone" class="drop-zone"><div class="drop-icon">↑</div><div><strong>Drop files here to upload</strong><p>or choose New → File upload</p></div></div>
-      <div id="drive-list" class="drive-list"><div class="loading-state">Loading your Drive workspace…</div></div>
+    <div class="welcome-row">
+      <div><div class="page-eyebrow">CODEBIHIN ADMINISTRATION</div><h1>Central Drive</h1><p class="page-subtitle">Your official shared workspace.</p></div>
+      <button id="new-button" class="new-button" type="button"><span>＋</span> New</button>
+    </div>
+    <div class="drive-panel">
+      <div class="drive-panel-head">
+        <div class="breadcrumbs" id="breadcrumbs" aria-label="Folder path">
+          <button type="button">Central Drive</button><span>›</span><strong id="current-folder-name">CodeBihin Drive CBD</strong>
+        </div>
+        <button id="refresh-button" class="refresh-button" type="button" aria-label="Refresh files" title="Refresh">↻</button>
+      </div>
+      <div class="drop-zone" id="drop-zone">
+        <div class="drop-icon">↑</div>
+        <div><strong>Drop files to upload</strong><p>or use New to choose files from your device · Up to 25 MB per file</p></div>
+      </div>
+      <div class="list-toolbar"><strong>Name</strong><strong>Owner</strong><strong>Modified</strong><strong>Size</strong><span></span></div>
+      <div id="drive-list" class="drive-list"><div class="loading-state">Loading your workspace…</div></div>
       <div id="drive-empty" class="empty-state" hidden><div class="empty-icon">▱</div><strong>This folder is empty</strong><p>Create a folder or upload files to get started.</p></div>
       <div id="drive-error" class="drive-error" hidden></div>
-      <div class="content-heading"><span id="item-count">Loading items…</span></div>
+      <div class="panel-foot"><span id="item-count">Loading items…</span><span>CodeBihin secure workspace</span></div>
     </div>
   </section>
-  <div id="new-menu" class="new-menu" hidden><button id="new-folder-button" type="button">▰ New folder</button><button id="upload-menu-button" type="button">↑ File upload</button></div>
+  <div id="new-menu" class="new-menu" hidden>
+    <button id="new-folder-button" type="button"><span>▰</span> New folder</button>
+    <button id="upload-menu-button" type="button"><span>↑</span> Upload files</button>
+  </div>
 </main>
+
 <input id="file-picker" type="file" multiple hidden>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<div id="preview-modal" class="preview-modal" hidden><div class="preview-panel"><div class="preview-head"><strong id="preview-title">File preview</strong><button id="preview-close" type="button" aria-label="Close preview">×</button></div><div id="preview-body" class="preview-body"></div></div></div>
-<footer><span>© <span id="year"></span> CodeBihin</span><span>OFFICIAL OPERATIONS PORTAL</span></footer>
-<script type="module" src="js/app.js?v=9"></script>
-</body></html>
+<div id="preview-modal" class="preview-modal" hidden>
+  <div class="preview-panel">
+    <div class="preview-head"><strong id="preview-title">File preview</strong><button id="preview-close" type="button" aria-label="Close preview">×</button></div>
+    <div id="preview-body" class="preview-body"></div>
+  </div>
+</div>
+<footer><span>© <span id="year"></span> CodeBihin</span><span>OFFICIAL ADMINISTRATIVE SYSTEM · PRIVATE ACCESS</span></footer>
+<script type="module" src="js/app.js?v=10"></script>
+</body>
+</html>
