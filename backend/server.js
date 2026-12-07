@@ -109,7 +109,7 @@ app.get("/api/drive/items", requireAdmin, requireDrive, async (req, res, next) =
       q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`,
       pageSize: 100,
       orderBy: "folder,name",
-      fields: "files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents)"
+      fields: "files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents,owners(displayName,emailAddress))"
     });
     res.json({ ok: true, items: result.data.files || [], folderId });
   } catch (error) { next(error); }
@@ -123,7 +123,7 @@ app.get("/api/drive/search", requireAdmin, requireDrive, async (req, res, next) 
     const result = await drive.files.list({
       q: "fullText contains '" + escaped + "' and trashed = false",
       corpora: "user", pageSize: 100, orderBy: "modifiedTime desc",
-      fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents)"
+      fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents,owners(displayName,emailAddress))"
     });
     const items = [];
     for (const item of result.data.files || []) {
