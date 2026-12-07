@@ -188,11 +188,27 @@ app.get("/api/drive/files/:fileId/download", requireAdmin, requireDrive, async (
 });
 
 app.use((err, _req, res, _next) => {
-  console.error("API error:", err.message);
-  if (err.message === "Origin not allowed by CORS") return res.status(403).json({ ok: false, error: "Origin not allowed" });
+  const googleMessage = err.response?.data?.error?.message || err.errors?.[0]?.message;
+  const googleReason = err.response?.data?.error?.errors?.[0]?.reason;
+  console.error("API error:", {
+    message: err.message,
+    code: err.code,
+    status: err.response?.status,
+    googleMessage,
+    googleReason
+  });
+  if (err.message === "Origin not allowed by CORS") return res.status(403).json({ ok: false, error: "Origin not allowed. Check the Render ALLOWED_ORIGINS setting." });
   if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ ok: false, error: "Maximum upload size is 25 MB per file." });
-  if (err.code === 404 || err.code === 403) return res.status(404).json({ ok: false, error: "Drive item not found or not accessible." });
-  return res.status(500).json({ ok: false, error: "Drive operation failed. Check Drive API setup and workspace access." });
+  if (err.code === "LIMIT_UNEXPECTED_FILE") return res.status(400).json({ ok: false, error: "Unexpected upload field. Please choose the file using the OPS upload button." });
+  if (googleReason === "storageQuotaExceeded" || /storage quota/i.test(googleMessage || "")) {
+    return res.status(507).json({ ok: false, error: "Google Drive storage quota blocked this upload. The service account cannot store more files in this Drive location; use a Shared Drive or user-authorised Drive storage." });
+  }
+  if (err.response?.status === 403 || err.code === 403) {
+    return res.status(403).json({ ok: false, error: googleMessage || "Google Drive denied this operation. Check that the CodeBihin service account has Editor access to the CBD folder and that the Drive API is enabled." });
+  }
+  if (err.response?.status === 404 || err.code === 404) return res.status(404).json({ ok: false, error: "Drive item not found or not accessible." });
+  if (googleMessage) return res.status(502).json({ ok: false, error: googleMessage });
+  return res.status(500).json({ ok: false, error: "Upload failed on the server. Check the Render logs for the detailed Google Drive error." });
 });
 
 app.listen(PORT, () => {
