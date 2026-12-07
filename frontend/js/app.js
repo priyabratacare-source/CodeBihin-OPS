@@ -34,12 +34,31 @@ async function api(path, options={}) {
   return type.includes("json")?response.json():response;
 }
 async function verify(user){const result=await api("/api/auth/me");return result.admin;}
+async function refreshDriveConnection(){
+  const button=$("drive-connect-button");
+  if(!button)return;
+  try{
+    const status=await api("/api/google/oauth/status");
+    if(status.connected){
+      button.textContent="Drive connected";
+      button.title="Connected Google account: "+(status.account||"Central account");
+      button.classList.add("connected");
+    }else{
+      button.textContent="Connect Google Drive";
+      button.title="Connect the central CodeBihin Google account";
+      button.classList.remove("connected");
+    }
+  }catch(error){
+    button.textContent="Connect Google Drive";
+    button.classList.remove("connected");
+  }
+}
 function showLogin(){ $("login-view").hidden=false;$("drive-view").hidden=true; }
 function showDrive(admin){
   $("login-view").hidden=true;$("drive-view").hidden=false;
   $("drive-user-email").textContent=admin.email||currentUser.email||"Administrator";
   $("drive-user-role").textContent=(admin.role||"admin").replaceAll("_"," ");
-  folderStack=[];currentFolderId=null;loadFolder(null,"My Drive");
+  folderStack=[];currentFolderId=null;refreshDriveConnection();loadFolder(null,"CodeBihin Drive CBD");
 }
 async function loadFolder(folderId,name){
   currentFolderId=folderId;
@@ -115,7 +134,16 @@ $("login-form").addEventListener("submit",async event=>{
   catch(error){if(auth.currentUser)await signOut(auth);currentUser=null;message(error.message||"Sign-in failed.",true);}
   finally{button.disabled=false;button.innerHTML='Sign in securely <span>→</span>';}
 });
+$("drive-connect-button").addEventListener("click",async()=>{
+  const button=$("drive-connect-button");button.disabled=true;button.textContent="Connecting…";
+  try{
+    const result=await api("/api/google/oauth/start");
+    if(!result.url)throw new Error("Google authorisation URL was not returned.");
+    window.location.assign(result.url);
+  }catch(error){toast(error.message,true);button.disabled=false;button.textContent="Connect Google Drive";}
+});
 $("logout-button").addEventListener("click",async()=>{await signOut(auth);currentUser=null;showLogin();message("You have signed out.");});
+if(new URLSearchParams(window.location.search).get("drive")==="connected"){toast("Central Google Drive account connected.");history.replaceState({},document.title,window.location.pathname);}
 onAuthStateChanged(auth,async user=>{
   if(!user){currentUser=null;showLogin();return;}
   currentUser=user;
