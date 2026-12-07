@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#071426"><title>CodeBihin Drive | OPS</title>
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 <header class="topbar">
@@ -44,7 +44,7 @@
     <div class="drive-toolbar">
       <div><div class="eyebrow">CODEBIHIN WORKSPACE</div><h1>My Drive</h1></div>
       <div class="toolbar-actions">
-        <label class="search-box"><span>⌕</span><input id="drive-search" type="search" placeholder="Search in Drive"></label>
+        <form id="drive-search-form" class="search-box"><span class="search-symbol" aria-hidden="true">⌕</span><input id="drive-search" type="search" placeholder="Search in Drive" autocomplete="off"><button class="search-submit" type="submit" aria-label="Search Drive" title="Search Drive"><span aria-hidden="true">⌕</span></button></form>
         <div class="new-menu-wrap"><button id="new-button" class="primary-button" type="button">＋ New</button><div id="new-menu" class="new-menu" hidden><button id="new-folder-button" type="button">▰ Create folder</button><button id="upload-menu-button" type="button">↑ Upload files</button></div></div>
       </div>
     </div>
@@ -62,5 +62,5 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="preview-modal" class="preview-modal" hidden><div class="preview-panel"><div class="preview-head"><strong id="preview-title">File preview</strong><button id="preview-close" type="button" aria-label="Close preview">×</button></div><div id="preview-body" class="preview-body"></div></div></div>
 <footer><span>© <span id="year"></span> CodeBihin</span><span>OFFICIAL OPERATIONS PORTAL</span></footer>
-<script type="module" src="js/app.js?v=5"></script>
+<script type="module" src="js/app.js?v=6"></script>
 </body></html>
