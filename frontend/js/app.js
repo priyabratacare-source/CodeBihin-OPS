@@ -92,7 +92,8 @@ function renderItems(){
     const icon=document.createElement("div");icon.className="file-icon "+(folder?"folder":"file");icon.textContent=folder?"▰":fileGlyph(item.mimeType);
     const name=document.createElement("button");name.className="file-name";name.type="button";name.textContent=item.name;
     primary.append(icon,name);
-    const owner=document.createElement("span");owner.className="file-owner";const ownerName=item.owners?.[0]?.displayName||item.owners?.[0]?.emailAddress||"CodeBihin";\n    owner.innerHTML='<span class="owner-mark"></span>';owner.querySelector(".owner-mark").textContent=ownerName.slice(0,1).toUpperCase();owner.append(document.createTextNode(ownerName));
+    const owner=document.createElement("span");owner.className="file-owner";const ownerName=item.owners?.[0]?.displayName||item.owners?.[0]?.emailAddress||"CodeBihin";
+    owner.innerHTML='<span class="owner-mark"></span>';owner.querySelector(".owner-mark").textContent=ownerName.slice(0,1).toUpperCase();owner.append(document.createTextNode(ownerName));
     const date=document.createElement("span");date.className="file-date";date.textContent=item.modifiedTime?new Date(item.modifiedTime).toLocaleDateString():"—";
     const meta=document.createElement("span");meta.className="file-meta";meta.textContent=folder?"—":formatSize(item.size);
     const actions=document.createElement("div");actions.className="file-actions";
