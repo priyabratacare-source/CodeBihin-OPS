@@ -17,6 +17,7 @@ let currentFolderId = null;
 let folderStack = [];
 let allItems = [];
 let busy = false;
+let searchMode = false;
 
 $("year").textContent = new Date().getFullYear();
 function toast(text, error=false) {
@@ -47,6 +48,7 @@ async function loadFolder(folderId,name){
   $("drive-empty").hidden=true;$("drive-error").hidden=true;
   try{
     const query=folderId?"?folderId="+encodeURIComponent(folderId):"";
+    searchMode=false;
     const result=await api("/api/drive/items"+query);
     allItems=result.items||[];renderItems();
     renderBreadcrumbs();
@@ -83,7 +85,7 @@ function renderItems(){
     const actions=document.createElement("div");actions.className="file-actions";
     if(!folder){const preview=document.createElement("button");preview.type="button";preview.textContent="Preview";preview.addEventListener("click",()=>previewFile(item));actions.append(preview);
       const down=document.createElement("button");down.type="button";down.textContent="↓";down.title="Download";down.addEventListener("click",()=>downloadFile(item));actions.append(down);}
-    if(folder)name.addEventListener("click",()=>{folderStack.push({name:item.name,id:item.id});loadFolder(item.id,item.name);});
+    if(folder)name.addEventListener("click",()=>{folderStack.push({name:item.name,id:item.id});$("drive-search").value="";loadFolder(item.id,item.name);});
     else name.addEventListener("click",()=>previewFile(item));
     row.append(icon,name,meta,date,actions);list.append(row);
   });
@@ -129,7 +131,22 @@ const drop=$("drop-zone");
 drop.addEventListener("drop",event=>uploadFiles([...event.dataTransfer.files]));
 $("refresh-button").addEventListener("click",()=>loadFolder(currentFolderId,$("current-folder-name").textContent));
 $("sidebar-my-drive").addEventListener("click",()=>{folderStack=[];loadFolder(null,"My Drive");});
-$("drive-search").addEventListener("input",renderItems);
+$("drive-search-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const term=$("drive-search").value.trim();
+  if(term.length<2){toast("Enter at least 2 characters to search.",true);return;}
+  $("drive-list").innerHTML='<div class="loading-state">Searching your CodeBihin Drive…</div>';
+  $("drive-empty").hidden=true;$("drive-error").hidden=true;
+  try{
+    const result=await api("/api/drive/search?q="+encodeURIComponent(term));
+    searchMode=true;allItems=result.items||[];
+    $("current-folder-name").textContent="Search results";
+    $("item-count").textContent=allItems.length+" result"+(allItems.length===1?"":"s");
+    renderItems();renderBreadcrumbs();
+    if(!allItems.length){$("drive-empty").hidden=false;$("drive-empty").querySelector("strong").textContent="No matching files or folders";$("drive-empty").querySelector("p").textContent="Try another search term.";}
+  }catch(error){$("drive-error").hidden=false;$("drive-error").textContent=error.message;$("drive-list").innerHTML="";}
+});
+$("drive-search").addEventListener("input",()=>{if(!$("drive-search").value.trim()){searchMode=false;loadFolder(currentFolderId,$("current-folder-name").textContent);}});
 async function getFileBlob(item){const response=await api(`/api/drive/files/${encodeURIComponent(item.id)}/preview`);return response.blob();}
 async function previewFile(item){
   try{const blob=await getFileBlob(item);const url=URL.createObjectURL(blob);$("preview-title").textContent=item.name;const body=$("preview-body");body.innerHTML="";
