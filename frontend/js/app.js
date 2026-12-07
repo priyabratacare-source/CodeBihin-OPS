@@ -43,7 +43,7 @@ function showDrive(admin){
 }
 async function loadFolder(folderId,name){
   currentFolderId=folderId;
-  $("current-folder-name").textContent=name||"My Drive";
+  if($("current-folder-name"))$("current-folder-name").textContent=name||"CodeBihin Drive CBD";
   $("drive-list").innerHTML='<div class="loading-state">Loading items…</div>';
   $("drive-empty").hidden=true;$("drive-error").hidden=true;
   try{
@@ -60,13 +60,23 @@ async function loadFolder(folderId,name){
 }
 function renderBreadcrumbs(){
   const nav=$("breadcrumbs");nav.innerHTML="";
-  const crumbs=[{name:"My Drive",id:null},...folderStack];
-  crumbs.forEach((crumb,index)=>{
-    const button=document.createElement("button");button.type="button";button.textContent=crumb.name;
-    button.addEventListener("click",()=>{folderStack=folderStack.slice(0,index);loadFolder(crumb.id,crumb.name);});
-    nav.append(button);
-    if(index<crumbs.length-1){const sep=document.createElement("span");sep.textContent="›";nav.append(sep);}
+  const root=document.createElement("button");root.type="button";root.textContent="My Drive";
+  root.addEventListener("click",()=>{folderStack=[];searchMode=false;loadFolder(null,"CodeBihin Drive CBD");});
+  nav.append(root);
+  folderStack.forEach((crumb,index)=>{
+    const sep=document.createElement("span");sep.textContent="›";nav.append(sep);
+    if(index<folderStack.length-1){
+      const button=document.createElement("button");button.type="button";button.textContent=crumb.name;
+      button.addEventListener("click",()=>{folderStack=folderStack.slice(0,index+1);loadFolder(crumb.id,crumb.name);});
+      nav.append(button);
+    }else{
+      const current=document.createElement("strong");current.id="current-folder-name";current.textContent=searchMode?"Search results":crumb.name;nav.append(current);
+    }
   });
+  if(folderStack.length===0){
+    const sep=document.createElement("span");sep.textContent="›";nav.append(sep);
+    const current=document.createElement("strong");current.id="current-folder-name";current.textContent=searchMode?"Search results":"CodeBihin Drive CBD";nav.append(current);
+  }
 }
 function renderItems(){
   const term=searchMode?"":$("drive-search").value.trim().toLowerCase();
@@ -112,7 +122,7 @@ onAuthStateChanged(auth,async user=>{
   catch(error){await signOut(auth);currentUser=null;showLogin();message("This account is not authorised or the Drive service is not ready.",true);}
 });
 $("new-button").addEventListener("click",()=>{$("new-menu").hidden=!$("new-menu").hidden;});
-document.addEventListener("click",event=>{if(!event.target.closest(".new-menu-wrap"))$("new-menu").hidden=true;});
+document.addEventListener("click",event=>{if(!event.target.closest("#new-button")&&!event.target.closest("#new-menu"))$("new-menu").hidden=true;});
 $("new-folder-button").addEventListener("click",async()=>{
   $("new-menu").hidden=true;const name=prompt("Enter the new folder name:");if(!name||!name.trim())return;
   try{await api("/api/drive/folders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name.trim(),parentId:currentFolderId})});toast("Folder created.");await loadFolder(currentFolderId,$("current-folder-name").textContent);}
