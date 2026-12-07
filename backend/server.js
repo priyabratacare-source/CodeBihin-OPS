@@ -3,27 +3,23 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
+const multer = require("multer");
+const { google } = require("googleapis");
+const { Readable } = require("stream");
 const admin = require("firebase-admin");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
-  .split(",")
-  .map((value) => value.trim())
-  .filter(Boolean);
+  .split(",").map((value) => value.trim()).filter(Boolean);
 
-// Firebase Admin credentials stay in Render environment variables.
 let firebaseReady = false;
+let serviceAccount;
 try {
-  const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!rawServiceAccount) {
-    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is not configured");
-  }
-
-  const serviceAccount = JSON.parse(rawServiceAccount);
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount)
-  });
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is not configured");
+  serviceAccount = JSON.parse(raw);
+  admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
   firebaseReady = true;
 } catch (error) {
   console.error("Firebase Admin initialization failed:", error.message);
@@ -31,11 +27,21 @@ try {
 }
 
 const db = admin.firestore();
+const driveRootId = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID || "";
+const driveAuth = new google.auth.JWT({
+  email: serviceAccount.client_email,
+  key: serviceAccount.private_key,
+  scopes: ["https://www.googleapis.com/auth/drive"]
+});
+const drive = google.drive({ version: "v3", auth: driveAuth });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 }
+});
 
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({
   origin(origin, callback) {
-    // Non-browser requests (health checks, server-to-server) have no Origin.
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
     return callback(new Error("Origin not allowed by CORS"));
   }
@@ -44,41 +50,25 @@ app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (_req, res) => {
   res.json({
-    ok: true,
-    service: "CodeBihin OPS API",
-    status: "online",
-    firebase: firebaseReady,
+    ok: true, service: "CodeBihin OPS API", status: "online",
+    firebase: firebaseReady, driveConfigured: Boolean(driveRootId),
     timestamp: new Date().toISOString()
   });
 });
 
-// Every protected API must use this middleware.
-// An authenticated Firebase user is not automatically an OPS administrator.
 async function requireAdmin(req, res, next) {
   try {
-    const header = req.headers.authorization || "";
-    const match = header.match(/^Bearer\s+(.+)$/i);
-    if (!match) {
-      return res.status(401).json({ ok: false, error: "Authentication required" });
-    }
-
+    const match = (req.headers.authorization || "").match(/^Bearer\s+(.+)$/i);
+    if (!match) return res.status(401).json({ ok: false, error: "Authentication required" });
     const decoded = await admin.auth().verifyIdToken(match[1]);
-    const adminSnapshot = await db.collection("admins").doc(decoded.uid).get();
-
-    if (!adminSnapshot.exists) {
-      return res.status(403).json({ ok: false, error: "Administrator access not assigned" });
-    }
-
-    const adminData = adminSnapshot.data();
-    if (adminData.active !== true) {
-      return res.status(403).json({ ok: false, error: "Administrator account is inactive" });
-    }
-
+    const snap = await db.collection("admins").doc(decoded.uid).get();
+    if (!snap.exists) return res.status(403).json({ ok: false, error: "Administrator access not assigned" });
+    const data = snap.data();
+    if (data.active !== true) return res.status(403).json({ ok: false, error: "Administrator account is inactive" });
     req.user = {
-      uid: decoded.uid,
-      email: decoded.email || null,
-      role: adminData.role || "viewer",
-      permissions: Array.isArray(adminData.permissions) ? adminData.permissions : []
+      uid: decoded.uid, email: decoded.email || null,
+      role: data.role || "viewer",
+      permissions: Array.isArray(data.permissions) ? data.permissions : []
     };
     next();
   } catch (error) {
@@ -87,19 +77,106 @@ async function requireAdmin(req, res, next) {
   }
 }
 
+function requireDrive(req, res, next) {
+  if (!driveRootId) return res.status(503).json({ ok: false, error: "Google Drive workspace is not configured yet" });
+  next();
+}
+
+async function assertInWorkspace(fileId) {
+  let currentId = fileId;
+  for (let depth = 0; depth < 25; depth += 1) {
+    if (currentId === driveRootId) return true;
+    const result = await drive.files.get({
+      fileId: currentId, fields: "id,parents,trashed"
+    });
+    if (result.data.trashed) throw new Error("File not found in workspace");
+    const parents = result.data.parents || [];
+    if (!parents.length) break;
+    currentId = parents[0];
+  }
+  throw new Error("Requested item is outside the CodeBihin Drive workspace");
+}
+
 app.get("/api/auth/me", requireAdmin, (req, res) => {
   res.json({ ok: true, admin: req.user });
 });
 
+app.get("/api/drive/items", requireAdmin, requireDrive, async (req, res, next) => {
+  try {
+    const folderId = String(req.query.folderId || driveRootId);
+    await assertInWorkspace(folderId);
+    const result = await drive.files.list({
+      q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`,
+      pageSize: 100,
+      orderBy: "folder,name",
+      fields: "files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents)"
+    });
+    res.json({ ok: true, items: result.data.files || [], folderId });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/drive/folders", requireAdmin, requireDrive, async (req, res, next) => {
+  try {
+    const name = String(req.body.name || "").trim();
+    const parentId = String(req.body.parentId || driveRootId);
+    if (!name || name.length > 120) return res.status(400).json({ ok: false, error: "Enter a folder name (up to 120 characters)." });
+    await assertInWorkspace(parentId);
+    const result = await drive.files.create({
+      requestBody: { name, mimeType: "application/vnd.google-apps.folder", parents: [parentId] },
+      fields: "id,name,mimeType,modifiedTime,parents"
+    });
+    res.status(201).json({ ok: true, item: result.data });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/drive/upload", requireAdmin, requireDrive, upload.single("file"), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ ok: false, error: "Choose a file to upload." });
+    const parentId = String(req.body.parentId || driveRootId);
+    await assertInWorkspace(parentId);
+    const result = await drive.files.create({
+      requestBody: { name: req.file.originalname, parents: [parentId] },
+      media: { mimeType: req.file.mimetype || "application/octet-stream", body: Readable.from(req.file.buffer) },
+      fields: "id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents"
+    });
+    res.status(201).json({ ok: true, item: result.data });
+  } catch (error) { next(error); }
+});
+
+async function streamDriveFile(req, res, disposition) {
+  await assertInWorkspace(req.params.fileId);
+  const meta = await drive.files.get({ fileId: req.params.fileId, fields: "name,mimeType" });
+  const media = await drive.files.get(
+    { fileId: req.params.fileId, alt: "media" },
+    { responseType: "stream" }
+  );
+  res.setHeader("Content-Type", meta.data.mimeType || "application/octet-stream");
+  res.setHeader("Content-Disposition", `${disposition}; filename*=UTF-8''${encodeURIComponent(meta.data.name || "file")}`);
+  media.data.on("error", (error) => {
+    console.error("Drive stream failed:", error.message);
+    if (!res.headersSent) res.status(502).json({ ok: false, error: "Unable to read this file from Drive." });
+    else res.destroy(error);
+  });
+  media.data.pipe(res);
+}
+
+app.get("/api/drive/files/:fileId/preview", requireAdmin, requireDrive, async (req, res, next) => {
+  try { await streamDriveFile(req, res, "inline"); } catch (error) { next(error); }
+});
+app.get("/api/drive/files/:fileId/download", requireAdmin, requireDrive, async (req, res, next) => {
+  try { await streamDriveFile(req, res, "attachment"); } catch (error) { next(error); }
+});
+
 app.use((err, _req, res, _next) => {
-  console.error(err.message);
-  if (err.message === "Origin not allowed by CORS") {
-    return res.status(403).json({ ok: false, error: "Origin not allowed" });
-  }
-  return res.status(500).json({ ok: false, error: "Internal server error" });
+  console.error("API error:", err.message);
+  if (err.message === "Origin not allowed by CORS") return res.status(403).json({ ok: false, error: "Origin not allowed" });
+  if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ ok: false, error: "Maximum upload size is 25 MB per file." });
+  if (err.code === 404 || err.code === 403) return res.status(404).json({ ok: false, error: "Drive item not found or not accessible." });
+  return res.status(500).json({ ok: false, error: "Drive operation failed. Check Drive API setup and workspace access." });
 });
 
 app.listen(PORT, () => {
   console.log(`CodeBihin OPS API listening on port ${PORT}`);
   console.log("Firebase Admin SDK connected");
+  console.log(driveRootId ? "Google Drive workspace configured" : "Google Drive root folder ID is not configured");
 });
