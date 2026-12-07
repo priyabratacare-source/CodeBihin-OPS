@@ -1,10 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {
-  getAuth,
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDc96h719OAZbHdLb6ox8I7BYQEx13lHzI",
@@ -14,101 +9,141 @@ const firebaseConfig = {
   messagingSenderId: "883893719184",
   appId: "1:883893719184:web:6c9b0db8b3bd54c8104815"
 };
+const API = "https://api.ops.codebihin.in";
+const auth = getAuth(initializeApp(firebaseConfig));
+const $ = (id) => document.getElementById(id);
+let currentUser = null;
+let currentFolderId = null;
+let folderStack = [];
+let allItems = [];
+let busy = false;
 
-const API_BASE_URL = "https://api.ops.codebihin.in";
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-
-const form = document.getElementById("login-form");
-const emailInput = document.getElementById("email");
-const passwordInput = document.getElementById("password");
-const loginButton = document.getElementById("login-button");
-const message = document.getElementById("auth-message");
-const adminPanel = document.getElementById("admin-panel");
-const adminEmail = document.getElementById("admin-email");
-const adminRole = document.getElementById("admin-role");
-const logoutButton = document.getElementById("logout-button");
-
-document.getElementById("year").textContent = new Date().getFullYear();
-
-function showMessage(text, type = "info") {
-  message.textContent = text;
-  message.dataset.type = type;
+$("year").textContent = new Date().getFullYear();
+function toast(text, error=false) {
+  const el=$("toast"); el.textContent=text; el.classList.toggle("error",error); el.classList.add("show");
+  clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3500);
 }
-
-async function verifyAdministrator(user) {
-  const token = await user.getIdToken();
-  const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` }
+function message(text,error=false){$("auth-message").textContent=text;$("auth-message").dataset.type=error?"error":"info";}
+async function api(path, options={}) {
+  const token=await currentUser.getIdToken();
+  const headers={...(options.headers||{}),Authorization:`Bearer ${token}`};
+  const response=await fetch(API+path,{...options,headers});
+  const type=response.headers.get("content-type")||"";
+  if(!response.ok){let body={};if(type.includes("json"))body=await response.json();throw new Error(body.error||"Request failed. Please try again.");}
+  return type.includes("json")?response.json():response;
+}
+async function verify(user){const result=await api("/api/auth/me");return result.admin;}
+function showLogin(){ $("login-view").hidden=false;$("drive-view").hidden=true; }
+function showDrive(admin){
+  $("login-view").hidden=true;$("drive-view").hidden=false;
+  $("drive-user-email").textContent=admin.email||currentUser.email||"Administrator";
+  $("drive-user-role").textContent=(admin.role||"admin").replaceAll("_"," ");
+  folderStack=[];currentFolderId=null;loadFolder(null,"My Drive");
+}
+async function loadFolder(folderId,name){
+  currentFolderId=folderId;
+  $("current-folder-name").textContent=name||"My Drive";
+  $("drive-list").innerHTML='<div class="loading-state">Loading items…</div>';
+  $("drive-empty").hidden=true;$("drive-error").hidden=true;
+  try{
+    const query=folderId?"?folderId="+encodeURIComponent(folderId):"";
+    const result=await api("/api/drive/items"+query);
+    allItems=result.items||[];renderItems();
+    renderBreadcrumbs();
+  }catch(error){
+    $("drive-list").innerHTML="";$("drive-empty").hidden=true;$("drive-error").hidden=false;
+    $("drive-error").textContent=error.message;
+    $("item-count").textContent="Unable to load";
+  }
+}
+function renderBreadcrumbs(){
+  const nav=$("breadcrumbs");nav.innerHTML="";
+  const crumbs=[{name:"My Drive",id:null},...folderStack];
+  crumbs.forEach((crumb,index)=>{
+    const button=document.createElement("button");button.type="button";button.textContent=crumb.name;
+    button.addEventListener("click",()=>{folderStack=folderStack.slice(0,index);loadFolder(crumb.id,crumb.name);});
+    nav.append(button);
+    if(index<crumbs.length-1){const sep=document.createElement("span");sep.textContent="›";nav.append(sep);}
   });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok || !result.admin) {
-    throw new Error(result.error || "Administrator verification failed.");
-  }
-  return result.admin;
 }
-
-function showAdmin(admin) {
-  form.hidden = true;
-  adminPanel.hidden = false;
-  adminEmail.textContent = admin.email || auth.currentUser?.email || "";
-  adminRole.textContent = `Role: ${admin.role}`;
-  showMessage("Your administrator account has been verified.", "success");
+function renderItems(){
+  const term=$("drive-search").value.trim().toLowerCase();
+  const items=allItems.filter(item=>item.name.toLowerCase().includes(term));
+  const folders=items.filter(item=>item.mimeType==="application/vnd.google-apps.folder");
+  const files=items.filter(item=>item.mimeType!=="application/vnd.google-apps.folder");
+  $("item-count").textContent=`${items.length} item${items.length===1?"":"s"}`;
+  const list=$("drive-list");list.innerHTML="";
+  [...folders,...files].forEach(item=>{
+    const folder=item.mimeType==="application/vnd.google-apps.folder";
+    const row=document.createElement("div");row.className="file-row";
+    const icon=document.createElement("div");icon.className="file-icon "+(folder?"folder":"file");icon.textContent=folder?"▰":fileGlyph(item.mimeType);
+    const name=document.createElement("button");name.className="file-name";name.type="button";name.textContent=item.name;
+    const meta=document.createElement("span");meta.className="file-meta";meta.textContent=folder?"Folder":formatSize(item.size);
+    const date=document.createElement("span");date.className="file-date";date.textContent=item.modifiedTime?new Date(item.modifiedTime).toLocaleDateString():"—";
+    const actions=document.createElement("div");actions.className="file-actions";
+    if(!folder){const preview=document.createElement("button");preview.type="button";preview.textContent="Preview";preview.addEventListener("click",()=>previewFile(item));actions.append(preview);
+      const down=document.createElement("button");down.type="button";down.textContent="↓";down.title="Download";down.addEventListener("click",()=>downloadFile(item));actions.append(down);}
+    if(folder)name.addEventListener("click",()=>{folderStack.push({name:item.name,id:item.id});loadFolder(item.id,item.name);});
+    else name.addEventListener("click",()=>previewFile(item));
+    row.append(icon,name,meta,date,actions);list.append(row);
+  });
+  $("drive-empty").hidden=items.length!==0;
 }
-
-function showLogin() {
-  form.hidden = false;
-  adminPanel.hidden = true;
-  passwordInput.value = "";
+function fileGlyph(type=""){if(type.includes("pdf"))return"PDF";if(type.startsWith("image/"))return"▧";if(type.startsWith("video/"))return"▶";if(type.includes("spreadsheet"))return"XLS";if(type.includes("document"))return"DOC";return"FILE";}
+function formatSize(bytes){if(!bytes)return"—";const n=Number(bytes);if(n<1024)return n+" B";if(n<1048576)return(n/1024).toFixed(1)+" KB";return(n/1048576).toFixed(1)+" MB";}
+$("login-form").addEventListener("submit",async event=>{
+  event.preventDefault();const button=$("login-button");button.disabled=true;button.textContent="Verifying…";message("Signing in and checking administrator access…");
+  try{const credential=await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);currentUser=credential.user;const admin=await verify(currentUser);showDrive(admin);}
+  catch(error){if(auth.currentUser)await signOut(auth);currentUser=null;message(error.message||"Sign-in failed.",true);}
+  finally{button.disabled=false;button.innerHTML='Sign in securely <span>→</span>';}
+});
+$("logout-button").addEventListener("click",async()=>{await signOut(auth);currentUser=null;showLogin();message("You have signed out.");});
+onAuthStateChanged(auth,async user=>{
+  if(!user){currentUser=null;showLogin();return;}
+  currentUser=user;
+  try{const admin=await verify(user);showDrive(admin);}
+  catch(error){await signOut(auth);currentUser=null;showLogin();message("This account is not authorised or the Drive service is not ready.",true);}
+});
+$("new-button").addEventListener("click",()=>{$("new-menu").hidden=!$("new-menu").hidden;});
+document.addEventListener("click",event=>{if(!event.target.closest(".new-menu-wrap"))$("new-menu").hidden=true;});
+$("new-folder-button").addEventListener("click",async()=>{
+  $("new-menu").hidden=true;const name=prompt("Enter the new folder name:");if(!name||!name.trim())return;
+  try{await api("/api/drive/folders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name.trim(),parentId:currentFolderId})});toast("Folder created.");await loadFolder(currentFolderId,$("current-folder-name").textContent);}
+  catch(error){toast(error.message,true);}
+});
+$("upload-menu-button").addEventListener("click",()=>{$("new-menu").hidden=true;$("file-picker").click();});
+$("file-picker").addEventListener("change",event=>uploadFiles([...event.target.files]));
+async function uploadFiles(files){
+  if(!files.length||busy)return;busy=true;
+  for(let i=0;i<files.length;i++){
+    const file=files[i];toast(`Uploading ${file.name} (${i+1}/${files.length})…`);
+    const data=new FormData();data.append("file",file);if(currentFolderId)data.append("parentId",currentFolderId);
+    try{await api("/api/drive/upload",{method:"POST",body:data});}
+    catch(error){toast(`${file.name}: ${error.message}`,true);}
+  }
+  busy=false;$("file-picker").value="";await loadFolder(currentFolderId,$("current-folder-name").textContent);toast("Upload process finished.");
 }
-
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  loginButton.disabled = true;
-  loginButton.textContent = "Verifying…";
-  showMessage("Signing in and checking administrator access…");
-  try {
-    const credential = await signInWithEmailAndPassword(
-      auth,
-      emailInput.value.trim(),
-      passwordInput.value
-    );
-    const admin = await verifyAdministrator(credential.user);
-    showAdmin(admin);
-  } catch (error) {
-    console.error("OPS sign-in error:", error);
-    if (auth.currentUser) await signOut(auth);
-    showLogin();
-    const friendly = error.code === "auth/invalid-credential"
-      ? "Email or password is incorrect."
-      : error.code === "auth/too-many-requests"
-        ? "Too many attempts. Please wait and try again."
-        : error.message || "Sign-in failed. Please try again.";
-    showMessage(friendly, "error");
-  } finally {
-    loginButton.disabled = false;
-    loginButton.innerHTML = 'Sign in securely <span>→</span>';
-  }
-});
-
-logoutButton.addEventListener("click", async () => {
-  await signOut(auth);
-  showLogin();
-  showMessage("You have signed out.");
-});
-
-onAuthStateChanged(auth, async (user) => {
-  if (!user) {
-    showLogin();
-    return;
-  }
-  try {
-    const admin = await verifyAdministrator(user);
-    showAdmin(admin);
-  } catch (error) {
-    console.warn("Saved session is not an authorised OPS administrator:", error.message);
-    await signOut(auth);
-    showLogin();
-    showMessage("This account is not authorised for CodeBihin OPS. Contact the system administrator.", "error");
-  }
-});
+const drop=$("drop-zone");
+["dragenter","dragover"].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.add("drag-active");}));
+["dragleave","drop"].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.remove("drag-active");}));
+drop.addEventListener("drop",event=>uploadFiles([...event.dataTransfer.files]));
+$("refresh-button").addEventListener("click",()=>loadFolder(currentFolderId,$("current-folder-name").textContent));
+$("sidebar-my-drive").addEventListener("click",()=>{folderStack=[];loadFolder(null,"My Drive");});
+$("drive-search").addEventListener("input",renderItems);
+async function getFileBlob(item){const response=await api(`/api/drive/files/${encodeURIComponent(item.id)}/preview`);return response.blob();}
+async function previewFile(item){
+  try{const blob=await getFileBlob(item);const url=URL.createObjectURL(blob);$("preview-title").textContent=item.name;const body=$("preview-body");body.innerHTML="";
+    if(blob.type.startsWith("image/")){const img=document.createElement("img");img.src=url;img.alt=item.name;body.append(img);}
+    else if(blob.type==="application/pdf"){const frame=document.createElement("iframe");frame.src=url;body.append(frame);}
+    else if(blob.type.startsWith("text/")){const pre=document.createElement("pre");pre.textContent=await blob.text();body.append(pre);}
+    else{const note=document.createElement("p");note.textContent="Preview is not available for this file type. Use Download to open it.";body.append(note);const link=document.createElement("a");link.href=url;link.download=item.name;link.textContent="Download file";body.append(link);}
+    $("preview-modal").hidden=false;$("preview-modal").dataset.url=url;
+  }catch(error){toast(error.message,true);}
+}
+async function downloadFile(item){
+  try{const blob=await getFileBlob(item);const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=item.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  catch(error){toast(error.message,true);}
+}
+function closePreview(){const url=$("preview-modal").dataset.url;if(url)URL.revokeObjectURL(url);$("preview-modal").hidden=true;$("preview-body").innerHTML="";}
+$("preview-close").addEventListener("click",closePreview);
+$("preview-modal").addEventListener("click",event=>{if(event.target===$("preview-modal"))closePreview();});
