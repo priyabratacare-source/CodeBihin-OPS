@@ -1,19 +1,51 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#071426"><title>CodeBihin OPS | Operations Portal</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071426">
+<title>CodeBihin OPS | Secure Admin Sign-in</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="./"><span class="brand-mark">CB</span><span>CodeBihin <b>OPS</b></span></a><span class="status"><i></i> SYSTEM INITIALISING</span></header>
-<main class="hero">
-<div class="eyebrow">CENTRALISED OPERATIONS PLATFORM</div>
-<h1>One workspace.<br><span>Central control.</span></h1>
-<p class="intro">A secure workspace for authorised CodeBihin administrators to manage shared files, folders, access and operational activity.</p>
-<section class="notice"><div class="notice-icon">↗</div><div><strong>Portal setup in progress</strong><p>The foundation is ready. Secure sign-in and connected storage will be enabled after backend configuration and verification.</p></div></section>
-<div class="features"><div><span>01</span><strong>Central Drive</strong><small>Shared file workspace</small></div><div><span>02</span><strong>Admin Access</strong><small>Approved accounts only</small></div><div><span>03</span><strong>Activity Logs</strong><small>Traceable operations</small></div></div>
+<header class="topbar">
+  <a class="brand" href="./"><span class="brand-mark">CB</span><span>CodeBihin <b>OPS</b></span></a>
+  <span class="status"><i></i> AUTHORISED ACCESS ONLY</span>
+</header>
+<main class="auth-layout">
+  <section class="auth-intro">
+    <div class="eyebrow">CENTRALISED OPERATIONS PLATFORM</div>
+    <h1>One workspace.<br><span>Central control.</span></h1>
+    <p class="intro">A secure workspace for authorised CodeBihin administrators to manage shared files, folders, access and operational activity.</p>
+    <div class="features auth-features">
+      <div><span>01</span><strong>Central Drive</strong><small>Shared file workspace</small></div>
+      <div><span>02</span><strong>Admin Access</strong><small>Approved accounts only</small></div>
+      <div><span>03</span><strong>Activity Logs</strong><small>Traceable operations</small></div>
+    </div>
+  </section>
+  <section class="auth-card" aria-labelledby="signin-title">
+    <div class="card-kicker">CODEBIHIN OFFICIAL</div>
+    <h2 id="signin-title">Administrator sign in</h2>
+    <p class="card-description">Sign in with your approved CodeBihin account.</p>
+    <form id="login-form">
+      <label for="email">Email address</label>
+      <input id="email" name="email" type="email" autocomplete="username" placeholder="admin@codebihin.in" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+      <button id="login-button" type="submit">Sign in securely <span>→</span></button>
+    </form>
+    <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+    <div id="admin-panel" class="admin-panel" hidden>
+      <div class="signed-in-mark">✓</div>
+      <h3>Administrator verified</h3>
+      <p id="admin-email"></p>
+      <p id="admin-role" class="role-label"></p>
+      <button id="logout-button" class="secondary-button" type="button">Sign out</button>
+    </div>
+    <p class="security-note">Access is restricted to administrator accounts approved by CodeBihin.</p>
+  </section>
 </main>
 <footer><span>© <span id="year"></span> CodeBihin</span><span>OFFICIAL OPERATIONS PORTAL</span></footer>
-<script src="js/app.js"></script>
-</body></html>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
