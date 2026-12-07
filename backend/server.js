@@ -115,6 +115,26 @@ app.get("/api/drive/items", requireAdmin, requireDrive, async (req, res, next) =
   } catch (error) { next(error); }
 });
 
+app.get("/api/drive/search", requireAdmin, requireDrive, async (req, res, next) => {
+  try {
+    const term = String(req.query.q || "").trim().slice(0, 100);
+    if (term.length < 2) return res.json({ ok: true, items: [] });
+    const escaped = term.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    const result = await drive.files.list({
+      q: "fullText contains '" + escaped + "' and trashed = false",
+      corpora: "user", pageSize: 100, orderBy: "modifiedTime desc",
+      fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents)"
+    });
+    const items = [];
+    for (const item of result.data.files || []) {
+      try { await assertInWorkspace(item.id); items.push(item); }
+      catch (_) { /* Ignore files outside the CBD workspace. */ }
+      if (items.length >= 100) break;
+    }
+    res.json({ ok: true, items });
+  } catch (error) { next(error); }
+});
+
 app.post("/api/drive/folders", requireAdmin, requireDrive, async (req, res, next) => {
   try {
     const name = String(req.body.name || "").trim();
